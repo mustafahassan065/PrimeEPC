@@ -30,14 +30,14 @@ const wallStamp = d => `${d.getUTCFullYear()}${pad2(d.getUTCMonth() + 1)}${pad2(
 const icsEscape = v => String(v || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n').replace(/;/g, '\\;').replace(/,/g, '\\,')
 const icsFold = line => line.match(/.{1,70}/g).join('\r\n ')
 
-function buildIcs({ start, end, title, description, location }) {
+function buildIcs({ start, end, title, description, location, method = 'PUBLISH', organizer, attendee }) {
   const uid = crypto.createHash('md5').update(`${start}|${end}|${title}|${location}`).digest('hex') + '@primeepcdesign.co.uk'
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
     'PRODID:-//Prime EPC and Design Consultants//Booking//EN',
     'CALSCALE:GREGORIAN',
-    'METHOD:PUBLISH',
+    `METHOD:${method}`,
     'BEGIN:VTIMEZONE',
     'TZID:Europe/London',
     'BEGIN:DAYLIGHT',
@@ -63,6 +63,12 @@ function buildIcs({ start, end, title, description, location }) {
     `SUMMARY:${icsEscape(title)}`,
     `DESCRIPTION:${icsEscape(description)}`,
     `LOCATION:${icsEscape(location)}`,
+    ...(method === 'REQUEST' && organizer && attendee ? [
+      `ORGANIZER;CN=${icsEscape(organizer.name)}:mailto:${organizer.email}`,
+      `ATTENDEE;CN=${icsEscape(attendee.name)};ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;RSVP=FALSE:mailto:${attendee.email}`,
+      'SEQUENCE:0',
+      'TRANSP:OPAQUE',
+    ] : []),
     'STATUS:CONFIRMED',
     // Alerts: 1 din pehle aur 1 ghanta pehle
     'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', `DESCRIPTION:${icsEscape(title)} - tomorrow`, 'END:VALARM',
@@ -74,7 +80,7 @@ function buildIcs({ start, end, title, description, location }) {
 }
 
 // Booking date/time se calendar links + .ics content banata hai (date na ho to null)
-function calendarLinks({ dateObj, endTime, title, description, location }) {
+function calendarLinks({ dateObj, endTime, title, description, location, method, organizer, attendee }) {
   if (!dateObj || isNaN(dateObj.getTime())) return null
   const start = wallStamp(dateObj)
   let endDate = new Date(dateObj.getTime() + 3600000)
@@ -89,7 +95,7 @@ function calendarLinks({ dateObj, endTime, title, description, location }) {
   return {
     icsUrl: `${PUBLIC_API_URL}/api/email/calendar.ics?${q.toString()}`.replace(/&/g, '&amp;'),
     googleUrl: `https://calendar.google.com/calendar/render?${g.toString().replace('%2F', '/')}`.replace(/&/g, '&amp;'),
-    icsContent: buildIcs({ start, end, title, description, location })
+    icsContent: buildIcs({ start, end, title, description, location, method, organizer, attendee })
   }
 }
 
@@ -99,8 +105,8 @@ function calendarButtonHtml(cal) {
   return `
   <!-- ADD TO MY CALENDAR -->
   <tr><td style="padding:0 28px 24px;" align="center">
-    <a href="${cal.icsUrl}" target="_blank" style="display:inline-block;background:#000000;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:14px 32px;border-radius:30px;">
-      &#128197; Add to my calendar
+    <a href="${cal.icsUrl}" target="_blank" style="display:inline-block;background:#000000;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:14px 32px;border-radius:4px;">
+      Add to my calendar
     </a>
     <p style="margin:10px 0 0;font-size:11px;color:#6b7280;">Adds this booking to your calendar with reminders (1 day &amp; 1 hour before).</p>
     <p style="margin:6px 0 0;font-size:11px;"><a href="${cal.googleUrl}" target="_blank" style="color:#000000;">Open directly in Google Calendar</a></p>
@@ -151,197 +157,142 @@ router.post('/send-booking-confirmation', async (req, res) => {
       title: 'EPC Assessment \u2014 Prime EPC',
       description: 'Your EPC assessment with Prime EPC & Design Consultants. Contact: 07308658247'
     })
+    // Admin ko REQUEST-type invite jata hai (ORGANIZER + ATTENDEE) taake Gmail/Outlook/Apple Calendar
+    // event ko khud-ba-khud calendar mein add kar dein — button dabane ki zaroorat nahi.
     const adminCal = calendarLinks({
       dateObj, endTime, location: calLocation,
       title: `EPC Booking \u2014 ${name}`,
-      description: `Customer: ${name}\nPhone: ${phone || 'N/A'}\nEmail: ${email || 'N/A'}\nService: ${service}`
+      description: `Customer: ${name}\nPhone: ${phone || 'N/A'}\nEmail: ${email || 'N/A'}\nService: ${service}`,
+      method: 'REQUEST',
+      organizer: { name: 'Prime EPC Bookings', email: ADMIN_EMAIL },
+      attendee:  { name: 'Prime EPC Admin',    email: ADMIN_EMAIL }
     })
 
-    // ── USER confirmation email (simple black & white design) ─────────────
+    // ── USER confirmation email (clean black & white, Verdana) ───────────
     const userHtml = `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
-<body style="margin:0;padding:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;padding:20px 0;">
+<body style="margin:0;padding:0;background:#ffffff;font-family:Verdana,Geneva,Tahoma,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;padding:20px 0;font-family:Verdana,Geneva,Tahoma,sans-serif;">
 <tr><td align="center">
-<table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;max-width:600px;width:100%;border:1px solid #d9d9d9;border-radius:8px;overflow:hidden;">
+<table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;max-width:600px;width:100%;border:1px solid #d9d9d9;font-family:Verdana,Geneva,Tahoma,sans-serif;">
 
   <!-- HEADER -->
   <tr><td style="padding:24px 28px;border-bottom:2px solid #000000;">
-    <p style="margin:0;font-size:20px;font-weight:900;color:#000000;letter-spacing:0.5px;">Prime EPC</p>
-    <p style="margin:3px 0 0;font-size:11px;color:#555555;letter-spacing:1px;text-transform:uppercase;">and Design Consultants</p>
+    <p style="margin:0;font-size:20px;font-weight:bold;color:#000000;letter-spacing:0.5px;">Prime EPC</p>
+    <p style="margin:4px 0 0;font-size:11px;color:#666666;letter-spacing:1px;text-transform:uppercase;">and Design Consultants</p>
   </td></tr>
 
-  <!-- BOOKING CONFIRMED BANNER -->
+  <!-- BOOKING CONFIRMED -->
   <tr><td style="padding:32px 28px 20px;">
-    <table cellpadding="0" cellspacing="0"><tr>
-      <td style="width:64px;height:64px;border:2px solid #000000;border-radius:50%;text-align:center;vertical-align:middle;">
-        <span style="color:#000000;font-size:32px;line-height:64px;">&#10003;</span>
-      </td>
-      <td style="padding-left:18px;vertical-align:middle;">
-        <h1 style="margin:0;font-size:30px;font-weight:900;color:#000000;line-height:1.15;">Booking<br>Confirmed!</h1>
-      </td>
-    </tr></table>
-    <p style="margin:20px 0 4px;font-size:14px;color:#111111;">Hi <strong>${name}</strong>,</p>
-    <p style="margin:0 0 4px;font-size:14px;font-weight:700;color:#111111;">Thank you for choosing Prime EPC &amp; Design Consultants.</p>
-    <p style="margin:4px 0 0;font-size:13px;color:#555555;">Your appointment has been successfully confirmed.</p>
-    <p style="margin:10px 0 0;font-size:13px;color:#555555;">We look forward to visiting your property and helping you with your EPC assessment.</p>
+    <h1 style="margin:0 0 20px;font-size:24px;font-weight:bold;color:#000000;line-height:1.25;">Booking Confirmed</h1>
+    <p style="margin:0 0 10px;font-size:14px;color:#111111;line-height:1.6;">Dear ${name},</p>
+    <p style="margin:0 0 10px;font-size:13px;color:#333333;line-height:1.7;">Thank you for choosing Prime EPC &amp; Design Consultants. Your appointment has been successfully confirmed.</p>
+    <p style="margin:0;font-size:13px;color:#333333;line-height:1.7;">We look forward to visiting your property to carry out your EPC assessment.</p>
   </td></tr>
 
-  <!-- BOOKING DETAILS CARD -->
+  <!-- BOOKING DETAILS -->
   <tr><td style="padding:0 28px 24px;">
-    <table width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #d9d9d9;border-radius:10px;overflow:hidden;">
-      <!-- Card header -->
-      <tr><td style="padding:14px 18px;border-bottom:2px solid #000000;">
-        <table cellpadding="0" cellspacing="0"><tr>
-          <td style="width:32px;height:32px;border:1px solid #000000;border-radius:6px;text-align:center;vertical-align:middle;font-size:16px;">&#128197;</td>
-          <td style="padding-left:10px;font-size:13px;font-weight:800;color:#000000;text-transform:uppercase;letter-spacing:0.5px;border-left:3px solid #000000;padding-left:10px;">BOOKING DETAILS</td>
-        </tr></table>
-      </td></tr>
-      <!-- Service -->
-      <tr><td style="padding:14px 18px;border-bottom:1px solid #ececec;">
-        <table cellpadding="0" cellspacing="0"><tr>
-          <td style="width:36px;height:36px;border:1px solid #d9d9d9;border-radius:50%;text-align:center;vertical-align:middle;font-size:18px;">&#128295;</td>
-          <td style="padding-left:12px;"><p style="margin:0;font-size:11px;color:#555555;">Service</p><p style="margin:3px 0 0;font-size:14px;font-weight:700;color:#111111;">${service}</p></td>
-        </tr></table>
-      </td></tr>
-      <!-- Address -->
-      <tr><td style="padding:14px 18px;border-bottom:1px solid #ececec;">
-        <table cellpadding="0" cellspacing="0"><tr>
-          <td style="width:36px;height:36px;border:1px solid #d9d9d9;border-radius:50%;text-align:center;vertical-align:middle;font-size:18px;">&#127968;</td>
-          <td style="padding-left:12px;"><p style="margin:0;font-size:11px;color:#555555;">Property Address</p><p style="margin:3px 0 0;font-size:14px;font-weight:700;color:#111111;">${propertyAddress},<br>${postcode}</p></td>
-        </tr></table>
-      </td></tr>
-      <!-- Date -->
-      <tr><td style="padding:14px 18px;border-bottom:1px solid #ececec;">
-        <table cellpadding="0" cellspacing="0"><tr>
-          <td style="width:36px;height:36px;border:1px solid #d9d9d9;border-radius:50%;text-align:center;vertical-align:middle;font-size:18px;">&#128197;</td>
-          <td style="padding-left:12px;"><p style="margin:0;font-size:11px;color:#555555;">Date</p><p style="margin:3px 0 0;font-size:14px;font-weight:700;color:#111111;">${dateStr}</p></td>
-        </tr></table>
-      </td></tr>
-      <!-- Time -->
-      <tr><td style="padding:14px 18px;">
-        <table cellpadding="0" cellspacing="0"><tr>
-          <td style="width:36px;height:36px;border:1px solid #d9d9d9;border-radius:50%;text-align:center;vertical-align:middle;font-size:18px;">&#128336;</td>
-          <td style="padding-left:12px;"><p style="margin:0;font-size:11px;color:#555555;">Time</p><p style="margin:3px 0 0;font-size:14px;font-weight:700;color:#111111;">${timeStr}</p></td>
-        </tr></table>
-      </td></tr>
+    <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #d9d9d9;">
+      <tr><td colspan="2" style="padding:12px 18px;background:#f7f7f7;border-bottom:2px solid #000000;font-size:12px;font-weight:bold;color:#000000;text-transform:uppercase;letter-spacing:0.5px;">Booking Details</td></tr>
+      <tr>
+        <td style="padding:12px 18px;width:36%;border-bottom:1px solid #e5e5e5;font-size:12px;color:#666666;vertical-align:top;">Service</td>
+        <td style="padding:12px 18px;border-bottom:1px solid #e5e5e5;font-size:13px;font-weight:bold;color:#000000;vertical-align:top;">${service}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 18px;width:36%;border-bottom:1px solid #e5e5e5;font-size:12px;color:#666666;vertical-align:top;">Property Address</td>
+        <td style="padding:12px 18px;border-bottom:1px solid #e5e5e5;font-size:13px;font-weight:bold;color:#000000;vertical-align:top;">${propertyAddress},<br>${postcode}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 18px;width:36%;border-bottom:1px solid #e5e5e5;font-size:12px;color:#666666;vertical-align:top;">Date</td>
+        <td style="padding:12px 18px;border-bottom:1px solid #e5e5e5;font-size:13px;font-weight:bold;color:#000000;vertical-align:top;">${dateStr}</td>
+      </tr>
+      <tr>
+        <td style="padding:12px 18px;width:36%;font-size:12px;color:#666666;vertical-align:top;">Time</td>
+        <td style="padding:12px 18px;font-size:13px;font-weight:bold;color:#000000;vertical-align:top;">${timeStr}</td>
+      </tr>
     </table>
   </td></tr>
 
   ${calendarButtonHtml(userCal)}
 
-  <!-- NEED CHANGES BOX -->
+  <!-- NEED CHANGES -->
   <tr><td style="padding:0 28px 28px;">
-    <table width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;border:1px solid #d9d9d9;border-left:4px solid #000000;border-radius:0 8px 8px 0;padding:14px 18px;">
-      <tr><td>
-        <table cellpadding="0" cellspacing="0"><tr>
-          <td style="font-size:20px;">&#127807;</td>
-          <td style="padding-left:10px;"><p style="margin:0;font-size:13px;font-weight:700;color:#111111;">Need to make changes?</p><p style="margin:3px 0 0;font-size:12px;color:#555555;">Just reply to this email or get in touch with our team.</p></td>
-        </tr></table>
+    <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #d9d9d9;border-left:4px solid #000000;">
+      <tr><td style="padding:14px 18px;">
+        <p style="margin:0;font-size:13px;font-weight:bold;color:#000000;">Need to make changes?</p>
+        <p style="margin:4px 0 0;font-size:12px;color:#555555;line-height:1.6;">Just reply to this email or get in touch with our team.</p>
       </td></tr>
     </table>
   </td></tr>
 
-  <!-- FOOTER TRUST BAR -->
-  <tr><td style="background:#f7f7f7;border-top:1px solid #d9d9d9;padding:20px 24px;">
-    <table width="100%" cellpadding="0" cellspacing="0"><tr>
-      <td style="text-align:center;padding:0 6px;border-right:1px solid #d9d9d9;">
-        <p style="margin:0;font-size:18px;">&#128737;</p>
-        <p style="margin:4px 0 0;font-size:10px;font-weight:700;color:#000000;">Trusted Experts</p>
-        <p style="margin:2px 0 0;font-size:9px;color:#555555;">Accurate &amp; Compliant</p>
-      </td>
-      <td style="text-align:center;padding:0 6px;border-right:1px solid #d9d9d9;">
-        <p style="margin:0;font-size:18px;">&#127807;</p>
-        <p style="margin:4px 0 0;font-size:10px;font-weight:700;color:#000000;">Energy Efficient</p>
-        <p style="margin:2px 0 0;font-size:9px;color:#555555;">A Greener Future</p>
-      </td>
-      <td style="text-align:center;padding:0 6px;border-right:1px solid #d9d9d9;">
-        <p style="margin:0;font-size:18px;">&#127968;</p>
-        <p style="margin:4px 0 0;font-size:10px;font-weight:700;color:#000000;">Local Service</p>
-        <p style="margin:2px 0 0;font-size:9px;color:#555555;">Bolton &amp; Surrounding Areas</p>
-      </td>
-      <td style="text-align:center;padding:0 6px;">
-        <p style="margin:0;font-size:10px;font-weight:900;color:#000000;">PRIME EPC</p>
-        <p style="margin:2px 0 0;font-size:8px;color:#555555;">&amp; Design Consultants</p>
-      </td>
-    </tr></table>
+  <!-- FOOTER -->
+  <tr><td style="background:#f7f7f7;border-top:1px solid #d9d9d9;padding:18px 28px;">
+    <p style="margin:0;font-size:12px;font-weight:bold;color:#000000;">Prime EPC and Design Consultants</p>
+    <p style="margin:4px 0 0;font-size:11px;color:#666666;line-height:1.6;">07308 658247 &nbsp;|&nbsp; info@primeepcdesign.co.uk &nbsp;|&nbsp; primeepcdesign.co.uk</p>
+    <p style="margin:4px 0 0;font-size:11px;color:#666666;">Serving Bolton &amp; surrounding areas</p>
   </td></tr>
 
 </table>
 </td></tr></table>
 </body></html>`
 
-    // ── ADMIN notification email (simple black & white design) ───────────
+    // ── ADMIN notification email (clean black & white, Verdana) ──────────
     const adminHtml = `<!DOCTYPE html>
 <html><head><meta charset="UTF-8"></head>
-<body style="margin:0;padding:0;background:#ffffff;font-family:Arial,Helvetica,sans-serif;">
-<table width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;padding:20px 0;">
+<body style="margin:0;padding:0;background:#ffffff;font-family:Verdana,Geneva,Tahoma,sans-serif;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff;padding:20px 0;font-family:Verdana,Geneva,Tahoma,sans-serif;">
 <tr><td align="center">
-<table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;max-width:600px;width:100%;border:1px solid #d9d9d9;border-radius:8px;overflow:hidden;">
+<table width="600" cellpadding="0" cellspacing="0" style="background:#ffffff;max-width:600px;width:100%;border:1px solid #d9d9d9;font-family:Verdana,Geneva,Tahoma,sans-serif;">
 
   <!-- ADMIN HEADER -->
-  <tr><td style="padding:16px 24px;border-bottom:2px solid #000000;">
-    <table width="100%" cellpadding="0" cellspacing="0"><tr>
-      <td style="vertical-align:middle;padding-right:16px;">
-        <p style="margin:0;font-size:18px;font-weight:900;color:#000000;">Prime EPC</p>
-        <p style="margin:3px 0 0;font-size:10px;color:#555555;letter-spacing:1px;text-transform:uppercase;">and Design Consultants</p>
-      </td>
-      <td style="padding-left:16px;border-left:1px solid #d9d9d9;vertical-align:middle;">
-        <p style="margin:0;font-size:11px;color:#555555;">Property Assessments &amp; Compliance</p>
-      </td>
-    </tr></table>
+  <tr><td style="padding:18px 24px;border-bottom:2px solid #000000;">
+    <p style="margin:0;font-size:18px;font-weight:bold;color:#000000;">Prime EPC</p>
+    <p style="margin:4px 0 0;font-size:10px;color:#666666;letter-spacing:1px;text-transform:uppercase;">and Design Consultants</p>
   </td></tr>
 
   <!-- NEW BOOKING BANNER -->
-  <tr><td style="padding:14px 24px;border-bottom:1px solid #d9d9d9;">
-    <table cellpadding="0" cellspacing="0"><tr>
-      <td style="width:40px;height:40px;border:1px solid #000000;border-radius:8px;text-align:center;vertical-align:middle;font-size:20px;">&#128197;</td>
-      <td style="padding-left:12px;">
-        <h1 style="margin:0;font-size:18px;font-weight:900;color:#000000;">New Booking Received</h1>
-        <p style="margin:2px 0 0;font-size:10px;color:#555555;text-transform:uppercase;letter-spacing:1px;">Customer Details</p>
-      </td>
-    </tr></table>
+  <tr><td style="padding:18px 24px;border-bottom:1px solid #d9d9d9;">
+    <h1 style="margin:0;font-size:18px;font-weight:bold;color:#000000;">New Booking Received</h1>
+    <p style="margin:4px 0 0;font-size:11px;color:#666666;">This booking has been added to your calendar automatically.</p>
   </td></tr>
 
   <!-- CUSTOMER DETAILS TABLE -->
   <tr><td style="padding:20px 24px;">
-    <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #d9d9d9;border-radius:8px;overflow:hidden;">
-      <tr><td colspan="2" style="background:#f7f7f7;padding:10px 16px;border-bottom:1px solid #d9d9d9;">
-        <p style="margin:0;font-size:12px;font-weight:700;color:#000000;text-transform:uppercase;letter-spacing:0.5px;">&#128100; Customer Info</p>
+    <table width="100%" cellpadding="0" cellspacing="0" style="border:1px solid #d9d9d9;">
+      <tr><td colspan="2" style="background:#f7f7f7;padding:10px 16px;border-bottom:2px solid #000000;">
+        <p style="margin:0;font-size:12px;font-weight:bold;color:#000000;text-transform:uppercase;letter-spacing:0.5px;">Customer &amp; Booking Details</p>
       </td></tr>
       ${[
-        ['&#128100;','Name', name],
-        ['&#9993;','Email', email],
-        ['&#128222;','Phone', phone],
-        ['&#128295;','Service', service + (amount ? ' &#8212; &#163;' + amount : '')],
-        ['&#128205;','Postcode', postcode],
-        ['&#127968;','Address', propertyAddress],
-        ['&#128197;','Date', dateStr],
-        ['&#128336;','Time', timeStr],
-        ['&#128179;','Payment', paymentLabel],
-        ['&#128278;','Status', paymentStatus || 'Pending'],
-        ...(message ? [['&#128221;','Notes', message]] : []),
-      ].map(([icon, label, val], i) => `
+        ['Name', name],
+        ['Email', email],
+        ['Phone', phone],
+        ['Service', service + (amount ? ' &#8212; &#163;' + amount : '')],
+        ['Postcode', postcode],
+        ['Address', propertyAddress],
+        ['Date', dateStr],
+        ['Time', timeStr],
+        ['Payment', paymentLabel],
+        ['Status', paymentStatus || 'Pending'],
+        ...(message ? [['Notes', message]] : []),
+      ].map(([label, val], i) => `
       <tr style="background:${i % 2 === 0 ? '#ffffff' : '#f7f7f7'};">
-        <td style="padding:10px 16px;width:38%;color:#555555;font-size:12px;border-bottom:1px solid #ececec;">${icon} ${label}</td>
-        <td style="padding:10px 16px;color:#111111;font-weight:600;font-size:12px;border-bottom:1px solid #ececec;">${val || 'N/A'}</td>
+        <td style="padding:10px 16px;width:34%;color:#666666;font-size:12px;border-bottom:1px solid #ececec;vertical-align:top;">${label}</td>
+        <td style="padding:10px 16px;color:#000000;font-weight:bold;font-size:12px;border-bottom:1px solid #ececec;vertical-align:top;">${val || 'N/A'}</td>
       </tr>`).join('')}
     </table>
 
     <!-- CONFIRM NOTE -->
-    <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;background:#ffffff;border:1px solid #d9d9d9;border-left:4px solid #000000;border-radius:0 6px 6px 0;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="margin-top:14px;border:1px solid #d9d9d9;border-left:4px solid #000000;">
       <tr><td style="padding:12px 16px;">
-        <p style="margin:0;font-size:12px;font-weight:700;color:#000000;">&#128737; Please confirm with the customer</p>
-        <p style="margin:3px 0 0;font-size:11px;color:#555555;">Ensure all details are updated in your system.</p>
+        <p style="margin:0;font-size:12px;font-weight:bold;color:#000000;">Please confirm with the customer</p>
+        <p style="margin:4px 0 0;font-size:11px;color:#555555;line-height:1.6;">Ensure all details are updated in your system.</p>
       </td></tr>
     </table>
   </td></tr>
 
-  ${calendarButtonHtml(adminCal)}
-
   <!-- ADMIN FOOTER -->
   <tr><td style="background:#f7f7f7;border-top:1px solid #d9d9d9;padding:12px 24px;">
-    <p style="margin:0;font-size:11px;color:#555555;">&#128222; 07308 658247 &nbsp;|&nbsp; &#9993; info@primeepcdesign.co.uk &nbsp;|&nbsp; &#127760; primeepcdesign.co.uk</p>
+    <p style="margin:0;font-size:11px;color:#666666;">07308 658247 &nbsp;|&nbsp; info@primeepcdesign.co.uk &nbsp;|&nbsp; primeepcdesign.co.uk</p>
   </td></tr>
 
 </table>
@@ -355,7 +306,7 @@ router.post('/send-booking-confirmation', async (req, res) => {
         to: ADMIN_EMAIL,
         subject: `New Booking \u2014 ${name} \u2014 ${dateStr}`,
         html: adminHtml,
-        ...(adminCal ? { attachments: [{ filename: 'booking.ics', content: adminCal.icsContent, contentType: 'text/calendar; charset=utf-8; method=PUBLISH' }] } : {})
+        ...(adminCal ? { icalEvent: { filename: 'booking.ics', method: 'REQUEST', content: adminCal.icsContent } } : {})
       }),
       transporter.sendMail({
         from: FROM_EMAIL,
