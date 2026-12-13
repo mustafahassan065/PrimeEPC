@@ -114,6 +114,62 @@ function calendarButtonHtml(cal) {
 `
 }
 
+// ── Admin calendar auto-add (Google Calendar API — koi Accept/Decline nahi) ──
+// Setup (ek baar): npm install googleapis
+// .env mein:
+//   GOOGLE_CLIENT_EMAIL=service-account@project.iam.gserviceaccount.com
+//   GOOGLE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+//   GOOGLE_CALENDAR_ID=info@primeepcdesign.co.uk   (admin calendar ka ID)
+// Admin apne Google Calendar ko service-account email ke sath share kare
+// (permission: "Make changes to events").
+const stampToIso = s => `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}T${s.slice(9, 11)}:${s.slice(11, 13)}:00`
+
+async function addToAdminGoogleCalendar({ dateObj, endTime, title, description, location }) {
+  const { GOOGLE_CLIENT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_CALENDAR_ID } = process.env
+  if (!GOOGLE_CLIENT_EMAIL || !GOOGLE_PRIVATE_KEY || !GOOGLE_CALENDAR_ID) return false
+  if (!dateObj || isNaN(dateObj.getTime())) return false
+  try {
+    const { google } = require('googleapis')
+    const auth = new google.auth.JWT({
+      email: GOOGLE_CLIENT_EMAIL,
+      key: GOOGLE_PRIVATE_KEY.replace(/\\n/g, '\n'),
+      scopes: ['https://www.googleapis.com/auth/calendar']
+    })
+    const calendar = google.calendar({ version: 'v3', auth })
+
+    const start = wallStamp(dateObj)
+    let endDate = new Date(dateObj.getTime() + 3600000)
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(endTime || '').trim())
+    if (m) {
+      const en = new Date(Date.UTC(dateObj.getUTCFullYear(), dateObj.getUTCMonth(), dateObj.getUTCDate(), +m[1], +m[2]))
+      if (en > dateObj) endDate = en
+    }
+    const end = wallStamp(endDate)
+
+    await calendar.events.insert({
+      calendarId: GOOGLE_CALENDAR_ID,
+      requestBody: {
+        // deterministic id => same booking dobara insert nahi hogi (duplicate se bachao)
+        id: crypto.createHash('md5').update(`${start}|${end}|${title}|${location}`).digest('hex'),
+        summary: title,
+        description,
+        location: location || undefined,
+        start: { dateTime: stampToIso(start), timeZone: 'Europe/London' },
+        end:   { dateTime: stampToIso(end),   timeZone: 'Europe/London' },
+        reminders: { useDefault: false, overrides: [
+          { method: 'popup', minutes: 1440 },
+          { method: 'popup', minutes: 60 }
+        ] }
+      }
+    })
+    return true
+  } catch (err) {
+    if (err && (err.code === 409 || (err.response && err.response.status === 409))) return true // already added
+    console.error('Admin Google Calendar add failed:', err.message)
+    return false
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────
 // POST /api/email/send-booking-confirmation
 // Called after booking is saved — sends emails to admin + user
@@ -157,15 +213,19 @@ router.post('/send-booking-confirmation', async (req, res) => {
       title: 'EPC Assessment \u2014 Prime EPC',
       description: 'Your EPC assessment with Prime EPC & Design Consultants. Contact: 07308658247'
     })
-    // Admin ko REQUEST-type invite jata hai (ORGANIZER + ATTENDEE) taake Gmail/Outlook/Apple Calendar
-    // event ko khud-ba-khud calendar mein add kar dein — button dabane ki zaroorat nahi.
-    const adminCal = calendarLinks({
+    // Admin calendar: booking aate hi date & time bina confirm/accept kiye khud add hota hai.
+    // (REQUEST invite hata diya — us se Accept/Decline wali email aati thi.)
+    const adminEventTitle = `EPC Booking \u2014 ${name}`
+    const adminEventDesc  = `Customer: ${name}\nPhone: ${phone || 'N/A'}\nEmail: ${email || 'N/A'}\nService: ${service}`
+    const addedToGoogle = await addToAdminGoogleCalendar({
+      dateObj, endTime, location: calLocation, title: adminEventTitle, description: adminEventDesc
+    })
+    // Fallback (Google API configured na ho / fail ho): plain PUBLISH .ics — Accept/Decline nahi hota
+    const adminCal = addedToGoogle ? null : calendarLinks({
       dateObj, endTime, location: calLocation,
-      title: `EPC Booking \u2014 ${name}`,
-      description: `Customer: ${name}\nPhone: ${phone || 'N/A'}\nEmail: ${email || 'N/A'}\nService: ${service}`,
-      method: 'REQUEST',
-      organizer: { name: 'Prime EPC Bookings', email: ADMIN_EMAIL },
-      attendee:  { name: 'Prime EPC Admin',    email: ADMIN_EMAIL }
+      title: adminEventTitle,
+      description: adminEventDesc,
+      method: 'PUBLISH'
     })
 
     // ── USER confirmation email (clean black & white, Verdana) ───────────
@@ -306,7 +366,7 @@ router.post('/send-booking-confirmation', async (req, res) => {
         to: ADMIN_EMAIL,
         subject: `New Booking \u2014 ${name} \u2014 ${dateStr}`,
         html: adminHtml,
-        ...(adminCal ? { icalEvent: { filename: 'booking.ics', method: 'REQUEST', content: adminCal.icsContent } } : {})
+        ...(adminCal ? { icalEvent: { filename: 'booking.ics', method: 'PUBLISH', content: adminCal.icsContent } } : {})
       }),
       transporter.sendMail({
         from: FROM_EMAIL,

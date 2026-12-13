@@ -42,6 +42,14 @@ const PRICE_MAP = {
   '4 Bedroom House £160': 160,
   '5 Bedroom House £180': 180,
   '6+ Bedroom House Contact for Quote': 0,
+  // EPC + EICR combined (EPC bed price + EICR price)
+  '1 Bedroom Flat (EPC + EICR) £160': 160,
+  '2 Bedroom Flat (EPC + EICR) £175': 175,
+  '2 Bedroom House (EPC + EICR) £185': 185,
+  '3 Bedroom House (EPC + EICR) £200': 200,
+  '4 Bedroom House (EPC + EICR) £225': 225,
+  '5 Bedroom House (EPC + EICR) £250': 250,
+  '6+ Bedroom House (EPC + EICR) Contact for Quote': 0,
 }
 
 // ── Stripe Payment Form — custom card fields (image style) ───────────────
@@ -201,6 +209,16 @@ export default function BookingPage() {
     { value: '5 Bedroom House £180',             label: '5 Bedroom House — £180'             },
     { value: '6+ Bedroom House Contact for Quote', label: '6+ Bedroom House — Contact for Quote' },
   ]
+  // EPC + EICR combined — prices = EPC (bedroom based) + EICR
+  const epcEicrOptions = [
+    { value: '1 Bedroom Flat (EPC + EICR) £160',   label: '1 Bedroom Flat — £160'   },
+    { value: '2 Bedroom Flat (EPC + EICR) £175',   label: '2 Bedroom Flat — £175'   },
+    { value: '2 Bedroom House (EPC + EICR) £185',  label: '2 Bedroom House — £185'  },
+    { value: '3 Bedroom House (EPC + EICR) £200',  label: '3 Bedroom House — £200'  },
+    { value: '4 Bedroom House (EPC + EICR) £225',  label: '4 Bedroom House — £225'  },
+    { value: '5 Bedroom House (EPC + EICR) £250',  label: '5 Bedroom House — £250'  },
+    { value: '6+ Bedroom House (EPC + EICR) Contact for Quote', label: '6+ Bedroom House — Contact for Quote' },
+  ]
 
   const areas = [
     "EPC Altrincham","EPC Ashton-in-Makerfield","EPC Ashton-under-Lyne","EPC Astley",
@@ -269,7 +287,7 @@ export default function BookingPage() {
   const handleInputChange = (e) => {
     const { name, value } = e.target
     // Redirect to contact section if "get a quote" options selected
-    if (value === 'commercial-get-quote' || value === '6+ bedroom contact for quotation') {
+    if (value === 'commercial-get-quote' || value === '6+ bedroom contact for quotation' || value === '6+ Bedroom House (EPC + EICR) Contact for Quote') {
       router.push('/#contact')
       return
     }
@@ -707,17 +725,18 @@ export default function BookingPage() {
                     <option value="domestic">Domestic Property (EPC)</option>
                     <option value="commercial">Commercial Property (EPC)</option>
                     <option value="eicr">EICR (Electrical Inspection)</option>
+                    <option value="epc-eicr">EPC + EICR</option>
                   </select>
                 </div>
 
                 <div>
                   <label htmlFor="propertyDetails" className="block text-sm text-gray-600 mb-1.5">
-                    {formData.propertyType === 'domestic' ? 'Bedrooms / Price *' : formData.propertyType === 'eicr' ? 'Property Size / Price *' : 'Area / Price *'}
+                    {formData.propertyType === 'domestic' ? 'Bedrooms / Price *' : (formData.propertyType === 'eicr' || formData.propertyType === 'epc-eicr') ? 'Property Size / Price *' : 'Area / Price *'}
                   </label>
                   <select id="propertyDetails" name="propertyDetails" required value={formData.propertyDetails} onChange={handleInputChange}
                     className="w-full px-3 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#016837] focus:border-[#016837] text-sm text-gray-700 bg-white transition-all">
                     <option value="">Select option</option>
-                    {(formData.propertyType === 'domestic' ? domesticOptions : formData.propertyType === 'eicr' ? eicrOptions : commercialOptions).map((o,i) => (
+                    {(formData.propertyType === 'domestic' ? domesticOptions : formData.propertyType === 'eicr' ? eicrOptions : formData.propertyType === 'epc-eicr' ? epcEicrOptions : commercialOptions).map((o,i) => (
                       <option key={i} value={o.value}>{o.label}</option>
                     ))}
                   </select>
