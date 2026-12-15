@@ -21,7 +21,7 @@ const Booking = sequelize.define('Booking', {
     allowNull: false,
   },
   propertyType: {
-    type: DataTypes.ENUM('domestic', 'commercial', 'eicr'),
+    type: DataTypes.ENUM('domestic', 'commercial', 'eicr', 'epc-eicr'),
     allowNull: false,
   },
   propertyDetails: {
