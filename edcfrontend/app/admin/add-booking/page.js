@@ -6,7 +6,7 @@ import Link from 'next/link'
 
 const API_URL = 'https://primeepcdesign.co.uk'
 
-// Ek customer ke liye ek baar mein maximum itni bookings add ho sakti hain
+// Maximum number of bookings that can be added for one customer in a single submit
 const MAX_BLOCKS = 5
 
 const navItems = [
@@ -17,7 +17,7 @@ const navItems = [
   { label:'Add Booking', href:'/admin/add-booking', icon:'M12 4v16m8-8H4', active: true },
 ]
 
-// Har booking block ki apni alag details (service, price, address, date/time, payment, notes)
+// Each booking block holds its own details (service, price, address, date/time, payment, notes)
 const emptyBlock = (id) => ({
   id,
   propertyType: 'domestic', propertyDetails: '',
@@ -25,7 +25,7 @@ const emptyBlock = (id) => ({
   date: '', time: '', endTime: '',
   paymentMethod: 'cash', amount: '',
   notes: '',
-  saved: false   // save ho chuki booking dobara submit nahi hoti
+  saved: false   // an already saved booking is not submitted again
 })
 
 export default function AddBookingPage() {
@@ -36,9 +36,9 @@ export default function AddBookingPage() {
   const [error, setError] = useState('')
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
-  // Customer ki details sirf ek baar (sab bookings ke liye same)
+  // Customer details are entered once (shared by all bookings)
   const [customer, setCustomer] = useState({ name: '', email: '', phone: '' })
-  // Bookings ke blocks (kam az kam 1, zyada se zyada MAX_BLOCKS)
+  // Booking blocks (minimum 1, maximum MAX_BLOCKS)
   const [blocks, setBlocks] = useState([emptyBlock(1)])
   const nextId = useRef(2)
 
@@ -84,10 +84,10 @@ export default function AddBookingPage() {
       const token = localStorage.getItem('adminToken')
       let savedCount = blocks.filter(b => b.saved).length
 
-      // Ek ke baad ek (order mein) har booking save hoti hai
+      // Bookings are saved one after another, in order
       for (let i = 0; i < blocks.length; i++) {
         const b = blocks[i]
-        if (b.saved) continue   // pehle save ho chuki, dobara nahi
+        if (b.saved) continue   // already saved, skip it
 
         const propertyAddress = [b.doorNumber, b.addressLine1, b.city].filter(Boolean).join(', ')
         const preferredDate = b.date && b.time ? `${b.date}T${b.time}:00` : b.date
@@ -119,7 +119,7 @@ export default function AddBookingPage() {
           })
           data = await res.json()
         } catch {
-          setError(`Booking ${i + 1}: Unable to connect. Please try again.${savedCount > 0 ? ' (Pehli saved bookings dobara add nahi hongi.)' : ''}`)
+          setError(`Booking ${i + 1}: Unable to connect. Please try again.${savedCount > 0 ? ' (Bookings already saved will not be added again.)' : ''}`)
           return
         }
 
@@ -127,7 +127,7 @@ export default function AddBookingPage() {
           savedCount++
           updateBlock(b.id, { saved: true })
         } else {
-          setError(`Booking ${i + 1}: ${data.message || 'Failed to create booking'}${savedCount > 0 ? ' (Pehli saved bookings dobara add nahi hongi.)' : ''}`)
+          setError(`Booking ${i + 1}: ${data.message || 'Failed to create booking'}${savedCount > 0 ? ' (Bookings already saved will not be added again.)' : ''}`)
           return
         }
       }
@@ -213,14 +213,14 @@ export default function AddBookingPage() {
 
         <main className="flex-1 p-4 lg:p-6">
           <div className="bg-white rounded-2xl shadow-sm p-4 sm:p-6 max-w-2xl mx-auto">
-            <p className="text-sm text-gray-500 mb-6">Add a booking for a customer who called or walked in. Same customer ki 2-5 bookings ek hi form mein add ki ja sakti hain.</p>
+            <p className="text-sm text-gray-500 mb-6">Add a booking for a customer who called or walked in. You can add up to 5 bookings for the same customer in this one form.</p>
 
             {error && (
               <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg mb-4 text-sm">{error}</div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-5">
-              {/* Personal Details — sirf ek baar */}
+              {/* Personal Details — entered once */}
               <div>
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-widest mb-3">Customer Details</p>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
