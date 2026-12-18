@@ -42,7 +42,7 @@ export default function HomeClient() {
 
     setFormLoading(true)
     try {
-      const response = await fetch('https://primeepcdesign.co.uk/api/contact/send-contact-form', {
+      const response = await fetch('https://primeepcdesign.co.uk/api/email/send-contact-form', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
