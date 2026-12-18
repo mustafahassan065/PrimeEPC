@@ -48,7 +48,7 @@ export default function DomesticEpcPage() {
           <p className="text-lg md:text-xl text-white/90 mb-3">Starting from <strong className="text-[#80C531]">£50</strong> — direct local assessor rates across Greater Manchester.</p>
           <p className="text-white/80 mb-8 max-w-2xl">Official RdSAP 10 domestic energy assessments lodged on the national GOV.UK register within 24 to 48 hours for home sales, urgent tenancies, remortgages, and 10-year renewals.</p>
           <div className="flex flex-col sm:flex-row gap-4">
-            <Link href="/booking" className="bg-[#80C531] hover:bg-[#70B52B] text-white font-bold py-4 px-8 rounded-xl text-center transition-all">Book EPC — From £50</Link>
+            <Link href="/booking?service=domestic" className="bg-[#80C531] hover:bg-[#70B52B] text-white font-bold py-4 px-8 rounded-xl text-center transition-all">Book EPC — From £50</Link>
             <a href={`tel:${BUSINESS.phoneIntl}`} className="border-2 border-white/40 hover:border-white text-white font-bold py-4 px-8 rounded-xl text-center transition-all">📞 {BUSINESS.phoneDisplay}</a>
           </div>
         </div>
@@ -179,7 +179,7 @@ export default function DomesticEpcPage() {
           <h2 className="text-3xl font-bold mb-4">Book Your Domestic EPC Today</h2>
           <p className="text-white/80 mb-8">Starting from £50 · Direct accredited assessor · Certificate lodged within 24 to 48 hours</p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/booking" className="bg-[#80C531] hover:bg-[#70B52B] text-white font-bold px-8 py-4 rounded-lg transition-all">Book Online — From £50</Link>
+            <Link href="/booking?service=domestic" className="bg-[#80C531] hover:bg-[#70B52B] text-white font-bold px-8 py-4 rounded-lg transition-all">Book Online — From £50</Link>
             <a href={`tel:${BUSINESS.phoneIntl}`} className="border-2 border-white text-white hover:bg-white hover:text-[#016837] font-bold px-8 py-4 rounded-lg transition-all">📞 {BUSINESS.phoneDisplay}</a>
           </div>
         </div>
