@@ -40,7 +40,7 @@ export default function CommercialEpcPage() {
             We carry out non-domestic EPCs for shops, offices, industrial units and mixed-use properties across Greater Manchester using government-approved SBEM software. Prices start from <strong className="text-[#80C531]">£144</strong>. Fast turnaround, MEES compliance guidance included.
           </p>
           <div className="flex flex-col sm:flex-row gap-4">
-            <Link href="/booking" className="bg-[#80C531] hover:bg-[#70B52B] text-white font-bold py-4 px-8 rounded-xl text-center transition-all">Get a Quote</Link>
+            <Link href="/booking?service=commercial" className="bg-[#80C531] hover:bg-[#70B52B] text-white font-bold py-4 px-8 rounded-xl text-center transition-all">Get a Quote</Link>
             <a href={`tel:${BUSINESS.phoneIntl}`} className="border-2 border-white/40 hover:border-white text-white font-bold py-4 px-8 rounded-xl text-center transition-all">📞 {BUSINESS.phoneDisplay}</a>
           </div>
         </div>
@@ -115,7 +115,7 @@ export default function CommercialEpcPage() {
           <h2 className="text-3xl font-bold mb-4">Get a Commercial EPC Quote</h2>
           <p className="text-white/80 mb-8">From £144 · Fast turnaround · MEES advice included</p>
           <div className="flex flex-col sm:flex-row gap-4 justify-center">
-            <Link href="/booking" className="bg-[#80C531] hover:bg-[#70B52B] text-white font-bold px-8 py-4 rounded-lg transition-all">Get a Quote</Link>
+            <Link href="/booking?service=commercial" className="bg-[#80C531] hover:bg-[#70B52B] text-white font-bold px-8 py-4 rounded-lg transition-all">Get a Quote</Link>
             <a href={`tel:${BUSINESS.phoneIntl}`} className="border-2 border-white text-white hover:bg-white hover:text-[#016837] font-bold px-8 py-4 rounded-lg transition-all">📞 {BUSINESS.phoneDisplay}</a>
           </div>
         </div>
