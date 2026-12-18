@@ -260,6 +260,16 @@ export default function BookingPage() {
 
   useEffect(() => { fetchAvailableSlots() }, [])
 
+  // Service page se aaya ho (/booking?service=commercial) to dropdown mein wahi service pehle se select ho
+  useEffect(() => {
+    try {
+      const svc = new URLSearchParams(window.location.search).get('service')
+      if (['domestic', 'commercial', 'eicr', 'epc-eicr'].includes(svc)) {
+        setFormData(prev => ({ ...prev, propertyType: svc, propertyDetails: '' }))
+      }
+    } catch (e) {}
+  }, [])
+
   const fetchAvailableSlots = async () => {
     setLoading(true)
     try {
